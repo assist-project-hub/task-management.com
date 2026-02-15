@@ -1,0 +1,701 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  LayoutDashboard, 
+  Users, 
+  Briefcase, 
+  UserSquare2, 
+  ClipboardList, 
+  PieChart, 
+  Plus, 
+  LogOut, 
+  Search, 
+  ChevronRight,
+  MoreVertical,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Filter,
+  X
+} from 'lucide-react';
+
+/**
+ * ProTask Manager - A comprehensive Task Management System
+ * Features: LocalStorage DB, Modern UI, Admin Dashboard, Reports, Enhanced Filters
+ */
+
+// --- Initial Data / Seed ---
+const INITIAL_DATA = {
+  employees: [
+    { id: 'e1', name: 'Alex Johnson', email: 'alex@company.com', role: 'Senior Dev' },
+    { id: 'e2', name: 'Sarah Williams', email: 'sarah@company.com', role: 'UI Designer' }
+  ],
+  projects: [
+    { id: 'p1', name: 'E-commerce Redesign', clientId: 'c1', status: 'Active' },
+    { id: 'p2', name: 'Mobile App Auth', clientId: 'c2', status: 'Pending' }
+  ],
+  clients: [
+    { id: 'c1', name: 'TechCorp Solutions' },
+    { id: 'c2', name: 'Global Retailers' }
+  ],
+  tasks: [
+    { id: 't1', title: 'Navbar Implementation', projectId: 'p1', employeeId: 'e1', status: 'Completed', priority: 'High', date: '2023-10-25' },
+    { id: 't2', title: 'Logo Design', projectId: 'p1', employeeId: 'e2', status: 'In Progress', priority: 'Medium', date: '2023-10-26' }
+  ]
+};
+
+// --- Utilities ---
+const useLocalStorage = (key, initialValue) => {
+  const [storedValue, setStoredValue] = useState(() => {
+    try {
+      const item = window.localStorage.getItem(key);
+      return item ? JSON.parse(item) : initialValue;
+    } catch (error) {
+      return initialValue;
+    }
+  });
+
+  const setValue = (value) => {
+    try {
+      const valueToStore = value instanceof Function ? value(storedValue) : value;
+      setStoredValue(valueToStore);
+      window.localStorage.setItem(key, JSON.stringify(valueToStore));
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
+  return [storedValue, setValue];
+};
+
+// --- Components ---
+
+const Card = ({ children, className = "" }) => (
+  <div className={`bg-white rounded-2xl border border-slate-100 shadow-sm p-6 ${className}`}>
+    {children}
+  </div>
+);
+
+const Button = ({ children, variant = "primary", onClick, className = "", type = "button" }) => {
+  const variants = {
+    primary: "bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200",
+    secondary: "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50",
+    danger: "bg-red-500 text-white hover:bg-red-600 shadow-red-100"
+  };
+  return (
+    <button 
+      type={type}
+      onClick={onClick}
+      className={`px-4 py-2 rounded-xl transition-all duration-200 font-medium flex items-center gap-2 shadow-lg active:scale-95 ${variants[variant]} ${className}`}
+    >
+      {children}
+    </button>
+  );
+};
+
+const Input = ({ label, ...props }) => (
+  <div className="flex flex-col gap-1.5 w-full">
+    {label && <label className="text-sm font-semibold text-slate-700">{label}</label>}
+    <input 
+      className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all bg-slate-50/50"
+      {...props}
+    />
+  </div>
+);
+
+const Select = ({ label, options, ...props }) => (
+  <div className="flex flex-col gap-1.5 w-full">
+    {label && <label className="text-sm font-semibold text-slate-700">{label}</label>}
+    <select 
+      className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all bg-slate-50/50 appearance-none"
+      {...props}
+    >
+      <option value="">Select option</option>
+      {options.map(opt => <option key={opt.id} value={opt.id}>{opt.name}</option>)}
+    </select>
+  </div>
+);
+
+// --- Main App ---
+
+export default function App() {
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [selectedProjectId, setSelectedProjectId] = useState(null);
+  
+  // Database
+  const [employees, setEmployees] = useLocalStorage('db_employees', INITIAL_DATA.employees);
+  const [projects, setProjects] = useLocalStorage('db_projects', INITIAL_DATA.projects);
+  const [clients, setClients] = useLocalStorage('db_clients', INITIAL_DATA.clients);
+  const [tasks, setTasks] = useLocalStorage('db_tasks', INITIAL_DATA.tasks);
+
+  // Filters for Task List
+  const [taskFilters, setTaskFilters] = useState({
+    title: '',
+    projectId: '',
+    status: ''
+  });
+
+  // Auth State
+  const handleLogin = (e) => {
+    e.preventDefault();
+    setIsLoggedIn(true);
+  };
+
+  const handleLogout = () => {
+    setIsLoggedIn(false);
+    setActiveTab('dashboard');
+  };
+
+  const statusOptions = [
+    { id: 'Pending', name: 'Pending' },
+    { id: 'In Progress', name: 'In Progress' },
+    { id: 'On Hold', name: 'On Hold' },
+    { id: 'Completed', name: 'Completed' }
+  ];
+
+  // Login Screen
+  if (!isLoggedIn) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans">
+        <Card className="w-full max-w-md p-10">
+          <div className="flex flex-col items-center mb-8">
+            <div className="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center mb-4 shadow-xl shadow-indigo-200">
+              <LayoutDashboard className="text-white w-8 h-8" />
+            </div>
+            <h1 className="text-2xl font-bold text-slate-900">ProTask Admin</h1>
+            <p className="text-slate-500">Welcome back, please sign in</p>
+          </div>
+          <form onSubmit={handleLogin} className="space-y-5">
+            <Input label="Email Address" type="email" placeholder="admin@protask.com" required defaultValue="admin@protask.com" />
+            <Input label="Password" type="password" placeholder="••••••••" required defaultValue="password" />
+            <Button type="submit" className="w-full justify-center mt-2">Sign In</Button>
+          </form>
+          <p className="mt-8 text-center text-xs text-slate-400">
+            Powered by LocalStorage Engine v1.0
+          </p>
+        </Card>
+      </div>
+    );
+  }
+
+  // Sidebar Navigation Items
+  const navItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'employees', label: 'Employees', icon: Users },
+    { id: 'projects', label: 'Projects', icon: Briefcase },
+    { id: 'clients', label: 'Clients', icon: UserSquare2 },
+    { id: 'task-list', label: 'Task List', icon: ClipboardList },
+    { id: 'tasks', label: 'Create Task', icon: Plus },
+    { id: 'reports', label: 'Task Reports', icon: PieChart },
+  ];
+
+  // Filtered Tasks for Task List View
+  const filteredTasks = tasks.filter(task => {
+    const titleMatch = task.title.toLowerCase().includes(taskFilters.title.toLowerCase());
+    const projectMatch = taskFilters.projectId === '' || task.projectId === taskFilters.projectId;
+    const statusMatch = taskFilters.status === '' || task.status === taskFilters.status;
+    return titleMatch && projectMatch && statusMatch;
+  });
+
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] flex font-sans">
+      {/* Sidebar */}
+      <aside className="w-64 bg-white border-r border-slate-100 flex flex-col sticky top-0 h-screen">
+        <div className="p-6 flex items-center gap-3">
+          <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-100">
+            <LayoutDashboard className="text-white w-6 h-6" />
+          </div>
+          <span className="font-bold text-xl tracking-tight text-slate-800">ProTask</span>
+        </div>
+
+        <nav className="flex-1 px-4 py-4 space-y-1">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => { setActiveTab(item.id); setSelectedProjectId(null); }}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all ${
+                activeTab === item.id 
+                  ? 'bg-indigo-50 text-indigo-700 font-semibold' 
+                  : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <item.icon size={20} />
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="p-4 border-t border-slate-50">
+          <button 
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all"
+          >
+            <LogOut size={20} />
+            Sign Out
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 flex flex-col">
+        {/* Navbar */}
+        <header className="h-20 bg-white/80 backdrop-blur-md border-b border-slate-100 px-8 flex items-center justify-between sticky top-0 z-10">
+          <h2 className="text-xl font-bold text-slate-800 capitalize">
+            {activeTab.replace('-', ' ')}
+            {selectedProjectId && ` / Project Details`}
+          </h2>
+          <div className="flex items-center gap-4">
+            <div className="relative hidden md:block">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+              <input 
+                type="text" 
+                placeholder="Global search..." 
+                className="pl-10 pr-4 py-2 bg-slate-100 border-none rounded-full text-sm focus:ring-2 focus:ring-indigo-500/20 w-64"
+              />
+            </div>
+            <div className="w-10 h-10 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-700 font-bold border-2 border-white shadow-sm">
+              AD
+            </div>
+          </div>
+        </header>
+
+        {/* Views */}
+        <div className="p-8 max-w-7xl mx-auto w-full">
+          
+          {/* Dashboard View */}
+          {activeTab === 'dashboard' && (
+            <div className="space-y-8 animate-in fade-in slide-in-from-bottom-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                {[
+                  { label: 'Total Projects', val: projects.length, icon: Briefcase, color: 'text-blue-600', bg: 'bg-blue-50' },
+                  { label: 'Active Tasks', val: tasks.filter(t => t.status !== 'Completed').length, icon: ClipboardList, color: 'text-orange-600', bg: 'bg-orange-50' },
+                  { label: 'Team Members', val: employees.length, icon: Users, color: 'text-indigo-600', bg: 'bg-indigo-50' },
+                  { label: 'Clients', val: clients.length, icon: UserSquare2, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+                ].map((stat, i) => (
+                  <Card key={i} className="flex items-center gap-4">
+                    <div className={`${stat.bg} ${stat.color} p-3 rounded-2xl`}>
+                      <stat.icon size={24} />
+                    </div>
+                    <div>
+                      <p className="text-sm text-slate-500 font-medium">{stat.label}</p>
+                      <p className="text-2xl font-bold text-slate-900">{stat.val}</p>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <Card>
+                  <div className="flex items-center justify-between mb-6">
+                    <h3 className="font-bold text-slate-800 text-lg">Recent Projects</h3>
+                    <button onClick={() => setActiveTab('projects')} className="text-indigo-600 text-sm font-semibold">View All</button>
+                  </div>
+                  <div className="space-y-4">
+                    {projects.slice(0, 4).map(p => (
+                      <div key={p.id} className="flex items-center justify-between p-3 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer group" onClick={() => { setSelectedProjectId(p.id); setActiveTab('project-detail'); }}>
+                        <div className="flex items-center gap-4">
+                          <div className="w-10 h-10 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
+                            {p.name.charAt(0)}
+                          </div>
+                          <div>
+                            <p className="font-semibold text-slate-800">{p.name}</p>
+                            <p className="text-xs text-slate-500">{clients.find(c => c.id === p.clientId)?.name}</p>
+                          </div>
+                        </div>
+                        <ChevronRight className="text-slate-300 group-hover:text-indigo-500" size={18} />
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+
+                <Card>
+                  <h3 className="font-bold text-slate-800 text-lg mb-6">Task Status Overview</h3>
+                  <div className="flex items-center justify-center py-4">
+                    <div className="relative w-40 h-40">
+                      <svg className="w-full h-full" viewBox="0 0 36 36">
+                        <path className="text-slate-100 stroke-current" strokeWidth="3" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                        <path className="text-indigo-600 stroke-current" strokeWidth="3" strokeDasharray={`${(tasks.filter(t => t.status === 'Completed').length / (tasks.length || 1)) * 100}, 100`} strokeLinecap="round" fill="none" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center">
+                        <span className="text-2xl font-bold text-slate-800">
+                          {Math.round((tasks.filter(t => t.status === 'Completed').length / (tasks.length || 1)) * 100)}%
+                        </span>
+                        <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Done</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 mt-4">
+                    <div className="flex items-center gap-2 text-sm text-slate-600">
+                      <div className="w-3 h-3 bg-indigo-600 rounded-full"></div>
+                      Completed
+                    </div>
+                    <div className="flex items-center gap-2 text-sm text-slate-600">
+                      <div className="w-3 h-3 bg-slate-200 rounded-full"></div>
+                      Remaining
+                    </div>
+                  </div>
+                </Card>
+              </div>
+            </div>
+          )}
+
+          {/* Employees View */}
+          {activeTab === 'employees' && (
+            <div className="space-y-6 animate-in fade-in">
+              <div className="flex justify-between items-center">
+                <p className="text-slate-500">Manage your team members and roles.</p>
+                <Button onClick={() => {
+                  const name = prompt("Employee Name:");
+                  const email = prompt("Email:");
+                  const role = prompt("Role:");
+                  if(name && email) setEmployees([...employees, { id: Date.now().toString(), name, email, role }]);
+                }}>
+                  <Plus size={18} /> Add Employee
+                </Button>
+              </div>
+              <Card className="overflow-hidden p-0">
+                <table className="w-full text-left">
+                  <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-bold tracking-wider">
+                    <tr>
+                      <th className="px-6 py-4">Employee</th>
+                      <th className="px-6 py-4">Role</th>
+                      <th className="px-6 py-4">Email</th>
+                      <th className="px-6 py-4 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {employees.map(emp => (
+                      <tr key={emp.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="px-6 py-4 font-semibold text-slate-800">{emp.name}</td>
+                        <td className="px-6 py-4">
+                          <span className="px-2 py-1 bg-blue-50 text-blue-700 text-xs font-bold rounded-md">{emp.role}</span>
+                        </td>
+                        <td className="px-6 py-4 text-slate-500">{emp.email}</td>
+                        <td className="px-6 py-4 text-right">
+                          <button onClick={() => setEmployees(employees.filter(e => e.id !== emp.id))} className="text-red-400 hover:text-red-600">Delete</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Card>
+            </div>
+          )}
+
+          {/* Projects View */}
+          {activeTab === 'projects' && (
+            <div className="space-y-6 animate-in fade-in">
+              <div className="flex justify-between items-center">
+                <p className="text-slate-500">Track and organize project milestones.</p>
+                <Button onClick={() => {
+                  const name = prompt("Project Name:");
+                  const clientId = prompt("Client ID (e.g. c1):");
+                  if(name) setProjects([...projects, { id: Date.now().toString(), name, clientId, status: 'Active' }]);
+                }}>
+                  <Plus size={18} /> New Project
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {projects.map(p => (
+                  <Card key={p.id} className="hover:border-indigo-200 transition-all cursor-pointer" onClick={() => { setSelectedProjectId(p.id); setActiveTab('project-detail'); }}>
+                    <div className="flex justify-between items-start mb-4">
+                      <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
+                        <Briefcase size={20} />
+                      </div>
+                      <span className={`text-[10px] font-bold uppercase px-2 py-1 rounded ${p.status === 'Active' ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500'}`}>
+                        {p.status}
+                      </span>
+                    </div>
+                    <h4 className="text-lg font-bold text-slate-800 mb-1">{p.name}</h4>
+                    <p className="text-sm text-slate-500 mb-6">{clients.find(c => c.id === p.clientId)?.name || 'Unknown Client'}</p>
+                    <div className="flex items-center justify-between pt-4 border-t border-slate-50">
+                      <div className="flex -space-x-2">
+                         <div className="w-8 h-8 rounded-full bg-slate-200 border-2 border-white flex items-center justify-center text-[10px] font-bold text-slate-600">+3</div>
+                      </div>
+                      <span className="text-xs font-bold text-slate-400">
+                        {tasks.filter(t => t.projectId === p.id).length} Tasks
+                      </span>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Task List View (New) */}
+          {activeTab === 'task-list' && (
+            <div className="space-y-6 animate-in fade-in">
+              {/* Filter Bar */}
+              <Card className="p-4">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                  <Input 
+                    label="Search Title" 
+                    placeholder="Filter by title..." 
+                    value={taskFilters.title}
+                    onChange={(e) => setTaskFilters({...taskFilters, title: e.target.value})}
+                  />
+                  <Select 
+                    label="Filter Project" 
+                    options={projects} 
+                    value={taskFilters.projectId}
+                    onChange={(e) => setTaskFilters({...taskFilters, projectId: e.target.value})}
+                  />
+                  <Select 
+                    label="Filter Status" 
+                    options={statusOptions} 
+                    value={taskFilters.status}
+                    onChange={(e) => setTaskFilters({...taskFilters, status: e.target.value})}
+                  />
+                  <Button variant="secondary" className="justify-center" onClick={() => setTaskFilters({title: '', projectId: '', status: ''})}>
+                    <X size={16} /> Reset Filters
+                  </Button>
+                </div>
+              </Card>
+
+              {/* Task List Table */}
+              <Card className="overflow-hidden p-0">
+                <table className="w-full text-left">
+                  <thead className="bg-slate-50 text-slate-500 text-xs uppercase font-bold tracking-wider">
+                    <tr>
+                      <th className="px-6 py-4">Task</th>
+                      <th className="px-6 py-4">Project</th>
+                      <th className="px-6 py-4">Assignee</th>
+                      <th className="px-6 py-4">Status</th>
+                      <th className="px-6 py-4">Priority</th>
+                      <th className="px-6 py-4 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredTasks.length === 0 ? (
+                      <tr>
+                        <td colSpan="6" className="px-6 py-10 text-center text-slate-400">No tasks found matching your filters.</td>
+                      </tr>
+                    ) : (
+                      filteredTasks.map(task => (
+                        <tr key={task.id} className="hover:bg-slate-50/50 transition-colors">
+                          <td className="px-6 py-4">
+                            <p className="font-semibold text-slate-800">{task.title}</p>
+                            <p className="text-[10px] text-slate-400">{task.date}</p>
+                          </td>
+                          <td className="px-6 py-4 text-sm text-slate-600">
+                            {projects.find(p => p.id === task.projectId)?.name}
+                          </td>
+                          <td className="px-6 py-4 text-sm text-slate-600">
+                            {employees.find(e => e.id === task.employeeId)?.name}
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={`px-2 py-1 text-[10px] font-bold rounded-md ${
+                              task.status === 'Completed' ? 'bg-emerald-50 text-emerald-600' : 
+                              task.status === 'In Progress' ? 'bg-blue-50 text-blue-600' : 
+                              'bg-orange-50 text-orange-600'
+                            }`}>
+                              {task.status}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={`text-[10px] font-black uppercase ${task.priority === 'High' ? 'text-red-500' : 'text-blue-500'}`}>
+                              {task.priority}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                            <button onClick={() => setTasks(tasks.filter(t => t.id !== task.id))} className="text-red-400 hover:text-red-600">Delete</button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </Card>
+            </div>
+          )}
+
+          {/* Project Details View */}
+          {activeTab === 'project-detail' && selectedProjectId && (
+            <div className="space-y-6 animate-in fade-in">
+              <Button variant="secondary" onClick={() => setActiveTab('projects')} className="mb-4">
+                 Back to Projects
+              </Button>
+              {(() => {
+                const project = projects.find(p => p.id === selectedProjectId);
+                const projectTasks = tasks.filter(t => t.projectId === selectedProjectId);
+                return (
+                  <>
+                    <Card className="bg-gradient-to-br from-indigo-600 to-indigo-800 border-none text-white p-8">
+                      <h2 className="text-3xl font-bold mb-2">{project?.name}</h2>
+                      <p className="text-indigo-100 opacity-80">{clients.find(c => c.id === project?.clientId)?.name}</p>
+                      <div className="mt-8 grid grid-cols-3 gap-8">
+                         <div>
+                            <p className="text-xs uppercase font-bold text-indigo-300 mb-1 tracking-wider">Total Tasks</p>
+                            <p className="text-2xl font-bold">{projectTasks.length}</p>
+                         </div>
+                         <div>
+                            <p className="text-xs uppercase font-bold text-indigo-300 mb-1 tracking-wider">Completed</p>
+                            <p className="text-2xl font-bold">{projectTasks.filter(t => t.status === 'Completed').length}</p>
+                         </div>
+                         <div>
+                            <p className="text-xs uppercase font-bold text-indigo-300 mb-1 tracking-wider">Status</p>
+                            <p className="text-2xl font-bold">{project?.status}</p>
+                         </div>
+                      </div>
+                    </Card>
+
+                    <h3 className="font-bold text-lg text-slate-800 mt-8 mb-4">Task List</h3>
+                    <div className="space-y-3">
+                      {projectTasks.length === 0 && <p className="text-slate-400 py-10 text-center">No tasks found for this project.</p>}
+                      {projectTasks.map(task => (
+                        <div key={task.id} className="flex items-center justify-between p-4 bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-all">
+                           <div className="flex items-center gap-4">
+                              <div className={`p-2 rounded-lg ${task.status === 'Completed' ? 'bg-emerald-50 text-emerald-600' : 'bg-orange-50 text-orange-600'}`}>
+                                 {task.status === 'Completed' ? <CheckCircle2 size={20}/> : <Clock size={20}/>}
+                              </div>
+                              <div>
+                                <p className="font-semibold text-slate-800">{task.title}</p>
+                                <p className="text-xs text-slate-500">Assigned to: {employees.find(e => e.id === task.employeeId)?.name}</p>
+                              </div>
+                           </div>
+                           <div className="flex items-center gap-6">
+                              <span className={`text-[10px] font-black uppercase px-2 py-1 rounded ${task.priority === 'High' ? 'bg-red-50 text-red-500' : 'bg-blue-50 text-blue-500'}`}>
+                                {task.priority}
+                              </span>
+                              <span className="text-sm font-medium text-slate-400">{task.date}</span>
+                           </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* Clients View */}
+          {activeTab === 'clients' && (
+            <div className="space-y-6 animate-in fade-in">
+              <div className="flex justify-between items-center">
+                <p className="text-slate-500">Manage external client relationships.</p>
+                <Button onClick={() => {
+                  const name = prompt("Client Name:");
+                  if(name) setClients([...clients, { id: 'c' + (clients.length + 1), name }]);
+                }}>
+                  <Plus size={18} /> Add Client
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {clients.map(client => (
+                  <Card key={client.id} className="flex flex-col items-center text-center">
+                    <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mb-4 text-slate-400">
+                      <UserSquare2 size={32} />
+                    </div>
+                    <h4 className="font-bold text-slate-800 text-lg">{client.name}</h4>
+                    <p className="text-sm text-slate-500 mb-4">ID: {client.id}</p>
+                    <div className="pt-4 border-t border-slate-50 w-full mt-2">
+                       <p className="text-xs font-bold text-indigo-600">{projects.filter(p => p.clientId === client.id).length} Active Projects</p>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Task Creation View */}
+          {activeTab === 'tasks' && (
+            <div className="max-w-2xl mx-auto animate-in zoom-in-95 duration-300">
+              <Card>
+                <h3 className="text-xl font-bold text-slate-800 mb-6">Create New Task</h3>
+                <form className="space-y-5" onSubmit={(e) => {
+                  e.preventDefault();
+                  const formData = new FormData(e.target);
+                  const newTask = {
+                    id: Date.now().toString(),
+                    title: formData.get('title'),
+                    projectId: formData.get('projectId'),
+                    employeeId: formData.get('employeeId'),
+                    priority: formData.get('priority'),
+                    status: formData.get('status'), // Added Status
+                    date: new Date().toISOString().split('T')[0]
+                  };
+                  setTasks([...tasks, newTask]);
+                  setActiveTab('task-list'); // Redirect to task list
+                }}>
+                  <Input label="Task Title" name="title" required placeholder="e.g. Design Dashboard UI" />
+                  <div className="grid grid-cols-2 gap-4">
+                    <Select label="Project" name="projectId" required options={projects} />
+                    <Select label="Assign Employee" name="employeeId" required options={employees} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Select label="Priority" name="priority" required options={[
+                      {id: 'High', name: 'High'},
+                      {id: 'Medium', name: 'Medium'},
+                      {id: 'Low', name: 'Low'},
+                    ]} />
+                    <Select label="Initial Status" name="status" required options={statusOptions} defaultValue="Pending" />
+                  </div>
+                  <div className="pt-4 flex gap-3">
+                    <Button type="submit" className="flex-1 justify-center">Create Task</Button>
+                    <Button variant="secondary" onClick={() => setActiveTab('dashboard')}>Cancel</Button>
+                  </div>
+                </form>
+              </Card>
+            </div>
+          )}
+
+          {/* Task Reports View */}
+          {activeTab === 'reports' && (
+            <div className="space-y-6 animate-in fade-in">
+               <Card>
+                  <h3 className="font-bold text-lg text-slate-800 mb-6">Employee Performance Report</h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left">
+                      <thead className="bg-slate-50 text-slate-500 text-[10px] uppercase font-bold tracking-widest">
+                        <tr>
+                          <th className="px-6 py-4">Employee</th>
+                          <th className="px-6 py-4">Total Tasks</th>
+                          <th className="px-6 py-4">Completed</th>
+                          <th className="px-6 py-4">Pending</th>
+                          <th className="px-6 py-4">Completion Rate</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {employees.map(emp => {
+                          const empTasks = tasks.filter(t => t.employeeId === emp.id);
+                          const completed = empTasks.filter(t => t.status === 'Completed').length;
+                          const rate = empTasks.length ? Math.round((completed / empTasks.length) * 100) : 0;
+                          return (
+                            <tr key={emp.id} className="hover:bg-slate-50 transition-colors">
+                              <td className="px-6 py-4 font-semibold text-slate-800">{emp.name}</td>
+                              <td className="px-6 py-4">{empTasks.length}</td>
+                              <td className="px-6 py-4 text-emerald-600 font-bold">{completed}</td>
+                              <td className="px-6 py-4 text-orange-500 font-bold">{empTasks.length - completed}</td>
+                              <td className="px-6 py-4">
+                                <div className="flex items-center gap-3">
+                                  <div className="w-24 h-2 bg-slate-100 rounded-full overflow-hidden">
+                                    <div className="h-full bg-indigo-600 rounded-full" style={{ width: `${rate}%` }}></div>
+                                  </div>
+                                  <span className="text-sm font-bold text-slate-600">{rate}%</span>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+               </Card>
+            </div>
+          )}
+
+        </div>
+
+        {/* Footer */}
+        <footer className="mt-auto py-6 px-8 border-t border-slate-100 bg-white flex justify-between items-center text-slate-400 text-sm">
+          <p>&copy; 2023 ProTask Admin Panel. All rights reserved.</p>
+          <div className="flex gap-6">
+            <a href="#" className="hover:text-indigo-600 transition-colors">Privacy</a>
+            <a href="#" className="hover:text-indigo-600 transition-colors">Terms</a>
+            <a href="#" className="hover:text-indigo-600 transition-colors">Support</a>
+          </div>
+        </footer>
+      </main>
+    </div>
+  );
+}

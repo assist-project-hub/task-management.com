@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Inter', system-ui, sans-serif;
+}
+
+body {
+  @apply antialiased font-sans text-slate-800 bg-slate-50 m-0 min-h-screen;
+}
+
+#root {
+  min-height: 100vh;
+}
